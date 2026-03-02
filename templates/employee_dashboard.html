@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+
+{% block title %}My Tasks — Task Manager{% endblock %}
+
+{% block navbar %}
+<nav class="navbar">
+    <div class="navbar-brand">
+        <div class="logo-icon">&#9889;</div>
+        <span>Task Manager</span>
+    </div>
+    <div class="navbar-nav">
+        <div class="navbar-user">
+            <div class="user-info">
+                <span class="user-name" id="navUserName">{{ user.name }}</span>
+                <span class="user-role">Employee</span>
+            </div>
+            <div class="user-avatar" id="navAvatar">E</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="handleLogout()">Logout</button>
+    </div>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <div class="dashboard-content">
+        <!-- Header -->
+        <div class="dashboard-header">
+            <h1>My Tasks</h1>
+            <p>View and update your assigned tasks</p>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <div class="stat-icon blue">&#128203;</div>
+                <div class="stat-value" id="totalTasks">0</div>
+                <div class="stat-label">Total Assigned</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon orange">&#9203;</div>
+                <div class="stat-value" id="pendingTasks">0</div>
+                <div class="stat-label">Pending</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon purple">&#128296;</div>
+                <div class="stat-value" id="inProgressTasks">0</div>
+                <div class="stat-label">In Progress</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon green">&#9989;</div>
+                <div class="stat-value" id="completedTasks">0</div>
+                <div class="stat-label">Completed</div>
+            </div>
+        </div>
+
+        <!-- Tasks Section -->
+        <div class="tasks-section">
+            <div class="section-header">
+                <h2 class="section-title">Assigned Tasks</h2>
+                <div class="filter-bar">
+                    <select class="form-control" id="filterStatus" onchange="filterTasks()">
+                        <option value="all">All Status</option>
+                        <option value="pending">Pending</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="completed">Completed</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="tasksContainer">
+                <div class="spinner"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let allTasks = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        checkAuth();
+        loadTasks();
+
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const avatar = document.getElementById('navAvatar');
+        if (avatar && user.name) {
+            avatar.textContent = user.name.charAt(0).toUpperCase();
+        }
+        const nameEl = document.getElementById('navUserName');
+        if (nameEl && user.name) {
+            nameEl.textContent = user.name;
+        }
+    });
+
+    async function loadTasks() {
+        try {
+            const res = await apiFetch('/api/tasks');
+            const data = await res.json();
+            if (res.ok) {
+                allTasks = data.tasks || [];
+                updateStats();
+                filterTasks();
+            }
+        } catch (err) {
+            showToast('Failed to load tasks', 'error');
+        }
+    }
+
+    function updateStats() {
+        document.getElementById('totalTasks').textContent = allTasks.length;
+        document.getElementById('pendingTasks').textContent = allTasks.filter(t => t.status === 'pending').length;
+        document.getElementById('inProgressTasks').textContent = allTasks.filter(t => t.status === 'in_progress').length;
+        document.getElementById('completedTasks').textContent = allTasks.filter(t => t.status === 'completed').length;
+    }
+
+    function filterTasks() {
+        const statusFilter = document.getElementById('filterStatus').value;
+        let filtered = [...allTasks];
+        if (statusFilter !== 'all') {
+            filtered = filtered.filter(t => t.status === statusFilter);
+        }
+        renderTasks(filtered);
+    }
+
+    function renderTasks(tasks) {
+        const container = document.getElementById('tasksContainer');
+
+        if (tasks.length === 0) {
+            container.innerHTML = `
+            <div class="empty-state">
+                <div class="empty-state-icon">&#127919;</div>
+                <h3>No tasks found</h3>
+                <p>You don't have any tasks matching the current filter. Check back later!</p>
+            </div>`;
+            return;
+        }
+
+        container.innerHTML = '<div class="tasks-grid">' + tasks.map((task, i) => `
+        <div class="task-card priority-${task.priority} task-card-animated" style="animation-delay: ${i * 0.05}s;">
+            <div class="task-card-header">
+                <div>
+                    <div class="task-title">${escapeHtml(task.title)}</div>
+                </div>
+                <div>
+                    <select class="status-select" onchange="updateTaskStatus('${task.taskId}', this.value)"
+                            ${task.status === 'completed' ? 'disabled' : ''}>
+                        <option value="pending" ${task.status === 'pending' ? 'selected' : ''}>Pending</option>
+                        <option value="in_progress" ${task.status === 'in_progress' ? 'selected' : ''}>In Progress</option>
+                        <option value="completed" ${task.status === 'completed' ? 'selected' : ''}>Completed</option>
+                    </select>
+                </div>
+            </div>
+            <div class="task-description">${escapeHtml(task.description || '')}</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                <span class="badge badge-${task.status === 'in_progress' ? 'in-progress' : task.status}">
+                    ${task.status === 'in_progress' ? 'In Progress' : capitalize(task.status)}
+                </span>
+                <span class="badge badge-priority badge-${task.priority}">${capitalize(task.priority)}</span>
+            </div>
+            <div class="task-meta">
+                <div class="task-meta-item">
+                    <span>&#128101;</span>
+                    <span>Assigned by: ${escapeHtml(task.assignerName || 'Admin')}</span>
+                </div>
+                ${task.dueDate ? `
+                <div class="task-meta-item">
+                    <span>&#128197;</span>
+                    <span>Due: ${task.dueDate}</span>
+                </div>` : ''}
+                <div class="task-meta-item">
+                    <span>&#128337;</span>
+                    <span>${formatDate(task.createdAt)}</span>
+                </div>
+            </div>
+        </div>
+    `).join('') + '</div>';
+    }
+
+    async function updateTaskStatus(taskId, newStatus) {
+        try {
+            const res = await apiFetch(`/api/tasks/${taskId}`, {
+                method: 'PUT',
+                body: JSON.stringify({ status: newStatus })
+            });
+
+            const data = await res.json();
+            if (res.ok) {
+                showToast(`Task status updated to "${newStatus.replace('_', ' ')}"`, 'success');
+                loadTasks();
+            } else {
+                showToast(data.error || 'Update failed', 'error');
+                loadTasks(); // Reload to reset select
+            }
+        } catch (err) {
+            showToast('Network error', 'error');
+            loadTasks();
+        }
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,173 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Task Manager - Cloud-Based Task Assignment & Notification System
+
+Parameters:
+  Environment:
+    Type: String
+    Default: production
+    AllowedValues: [development, production]
+
+  InstanceType:
+    Type: String
+    Default: t2.micro
+    Description: EC2 instance type
+
+  KeyPairName:
+    Type: String
+    Description: EC2 Key Pair for SSH access
+
+Resources:
+  # ─── DynamoDB Tables ─────────────────────────────────────────
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: TaskManager_Users
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+      Tags:
+        - Key: Application
+          Value: TaskManager
+        - Key: Environment
+          Value: !Ref Environment
+
+  TasksTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: TaskManager_Tasks
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: taskId
+          AttributeType: S
+        - AttributeName: assignedTo
+          AttributeType: S
+      KeySchema:
+        - AttributeName: taskId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: assignedTo-index
+          KeySchema:
+            - AttributeName: assignedTo
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      Tags:
+        - Key: Application
+          Value: TaskManager
+        - Key: Environment
+          Value: !Ref Environment
+
+  # ─── SNS Topic ───────────────────────────────────────────────
+  TaskNotificationTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: TaskAssignmentNotifications
+      DisplayName: Task Assignment Notifications
+      Tags:
+        - Key: Application
+          Value: TaskManager
+
+  # ─── IAM Role for EC2 ───────────────────────────────────────
+  EC2Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: TaskManager-EC2-Role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: TaskManagerDynamoDBAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DeleteItem
+                  - dynamodb:Scan
+                  - dynamodb:Query
+                Resource:
+                  - !GetAtt UsersTable.Arn
+                  - !GetAtt TasksTable.Arn
+                  - !Sub '${TasksTable.Arn}/index/*'
+        - PolicyName: TaskManagerSNSAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref TaskNotificationTopic
+        - PolicyName: TaskManagerCloudWatchAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: '*'
+
+  EC2InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles:
+        - !Ref EC2Role
+
+  # ─── Security Group ─────────────────────────────────────────
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Task Manager Application Security Group
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 5000
+          ToPort: 5000
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Application
+          Value: TaskManager
+
+Outputs:
+  UsersTableArn:
+    Value: !GetAtt UsersTable.Arn
+    Description: Users DynamoDB Table ARN
+
+  TasksTableArn:
+    Value: !GetAtt TasksTable.Arn
+    Description: Tasks DynamoDB Table ARN
+
+  SNSTopicArn:
+    Value: !Ref TaskNotificationTopic
+    Description: SNS Topic ARN for task notifications
+
+  EC2RoleArn:
+    Value: !GetAtt EC2Role.Arn
+    Description: EC2 IAM Role ARN
+
+  SecurityGroupId:
+    Value: !Ref AppSecurityGroup
+    Description: Security Group ID

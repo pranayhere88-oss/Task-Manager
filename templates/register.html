@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}Register — Task Manager{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <div class="auth-card">
+        <div class="auth-header">
+            <div class="auth-logo">&#128640;</div>
+            <h1>Create Account</h1>
+            <p>Join Task Manager to streamline your workflow</p>
+        </div>
+
+        <form class="auth-form" id="registerForm" onsubmit="handleRegister(event)">
+            <div class="form-group">
+                <label class="form-label" for="name">Full Name</label>
+                <input type="text" class="form-control" id="name" name="name" placeholder="John Doe" required
+                    autocomplete="name">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="email">Email Address</label>
+                <input type="email" class="form-control" id="email" name="email" placeholder="you@company.com" required
+                    autocomplete="email">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="password">Password</label>
+                <input type="password" class="form-control" id="password" name="password"
+                    placeholder="Min. 6 characters" required minlength="6" autocomplete="new-password">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Select Role</label>
+                <div class="role-toggle">
+                    <input type="radio" name="role" id="roleEmployee" value="employee" checked>
+                    <label for="roleEmployee">&#128100; Employee</label>
+                    <input type="radio" name="role" id="roleAdmin" value="admin">
+                    <label for="roleAdmin">&#128081; Admin</label>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg" id="registerBtn">
+                <span id="registerBtnText">Create Account</span>
+                <span id="registerSpinner" style="display:none;">Creating...</span>
+            </button>
+        </form>
+
+        <div class="auth-footer">
+            Already have an account? <a href="/login">Sign in</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    async function handleRegister(e) {
+        e.preventDefault();
+        const btn = document.getElementById('registerBtn');
+        const btnText = document.getElementById('registerBtnText');
+        const spinner = document.getElementById('registerSpinner');
+
+        btn.disabled = true;
+        btnText.style.display = 'none';
+        spinner.style.display = 'inline';
+
+        const name = document.getElementById('name').value;
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+        const role = document.querySelector('input[name="role"]:checked').value;
+
+        try {
+            const res = await fetch('/api/auth/register', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, email, password, role })
+            });
+
+            const data = await res.json();
+
+            if (res.ok) {
+                showToast('Account created! Redirecting to login...', 'success');
+                setTimeout(() => window.location.href = '/login', 1200);
+            } else {
+                showToast(data.error || 'Registration failed', 'error');
+            }
+        } catch (err) {
+            showToast('Network error. Please try again.', 'error');
+        } finally {
+            btn.disabled = false;
+            btnText.style.display = 'inline';
+            spinner.style.display = 'none';
+        }
+    }
+</script>
+{% endblock %}

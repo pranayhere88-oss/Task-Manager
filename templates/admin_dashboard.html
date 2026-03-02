@@ -1,0 +1,371 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard — Task Manager{% endblock %}
+
+{% block navbar %}
+<nav class="navbar">
+    <div class="navbar-brand">
+        <div class="logo-icon">&#9889;</div>
+        <span>Task Manager</span>
+    </div>
+    <div class="navbar-nav">
+        <a href="/apidocs/" class="nav-link" target="_blank">API Docs</a>
+        <div class="navbar-user">
+            <div class="user-info">
+                <span class="user-name" id="navUserName">{{ user.name }}</span>
+                <span class="user-role">Admin</span>
+            </div>
+            <div class="user-avatar" id="navAvatar">A</div>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="handleLogout()">Logout</button>
+    </div>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <div class="dashboard-content">
+        <!-- Header -->
+        <div class="dashboard-header">
+            <h1>Admin Dashboard</h1>
+            <p>Manage and assign tasks to your team members</p>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <div class="stat-icon blue">&#128203;</div>
+                <div class="stat-value" id="totalTasks">0</div>
+                <div class="stat-label">Total Tasks</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon orange">&#9203;</div>
+                <div class="stat-value" id="pendingTasks">0</div>
+                <div class="stat-label">Pending</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon purple">&#128296;</div>
+                <div class="stat-value" id="inProgressTasks">0</div>
+                <div class="stat-label">In Progress</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon green">&#9989;</div>
+                <div class="stat-value" id="completedTasks">0</div>
+                <div class="stat-label">Completed</div>
+            </div>
+        </div>
+
+        <!-- Tasks Section -->
+        <div class="tasks-section">
+            <div class="section-header">
+                <h2 class="section-title">All Tasks</h2>
+                <div style="display:flex; gap:10px; align-items:center;">
+                    <div class="filter-bar">
+                        <select class="form-control" id="filterStatus" onchange="filterTasks()">
+                            <option value="all">All Status</option>
+                            <option value="pending">Pending</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="completed">Completed</option>
+                        </select>
+                        <select class="form-control" id="filterPriority" onchange="filterTasks()">
+                            <option value="all">All Priority</option>
+                            <option value="low">Low</option>
+                            <option value="medium">Medium</option>
+                            <option value="high">High</option>
+                            <option value="critical">Critical</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-primary" onclick="openCreateModal()">
+                        &#10010; New Task
+                    </button>
+                </div>
+            </div>
+
+            <div id="tasksContainer">
+                <div class="spinner"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Create / Edit Task Modal -->
+<div class="modal-overlay" id="taskModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="modalTitle">Create New Task</h2>
+            <button class="btn btn-icon btn-ghost" onclick="closeModal('taskModal')">&#10005;</button>
+        </div>
+        <div class="modal-body">
+            <form id="taskForm" onsubmit="handleTaskSubmit(event)">
+                <input type="hidden" id="editTaskId">
+
+                <div class="form-group">
+                    <label class="form-label" for="taskTitle">Task Title</label>
+                    <input type="text" class="form-control" id="taskTitle" placeholder="Enter task title" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="taskDescription">Description</label>
+                    <textarea class="form-control" id="taskDescription" placeholder="Describe the task details..."
+                        required></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="taskAssignee">Assign To</label>
+                    <select class="form-control" id="taskAssignee" required>
+                        <option value="">Select Employee...</option>
+                    </select>
+                </div>
+
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+                    <div class="form-group">
+                        <label class="form-label" for="taskPriority">Priority</label>
+                        <select class="form-control" id="taskPriority">
+                            <option value="low">Low</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="high">High</option>
+                            <option value="critical">Critical</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="taskDueDate">Due Date</label>
+                        <input type="date" class="form-control" id="taskDueDate">
+                    </div>
+                </div>
+
+                <div class="modal-footer" style="padding: 0; border: none; margin-top: 8px;">
+                    <button type="button" class="btn btn-ghost" onclick="closeModal('taskModal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="taskSubmitBtn">Create Task</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirm Modal -->
+<div class="modal-overlay" id="deleteModal">
+    <div class="modal" style="max-width: 420px;">
+        <div class="modal-body">
+            <div class="confirm-dialog">
+                <div class="confirm-icon">&#9888;&#65039;</div>
+                <h3>Delete Task</h3>
+                <p>Are you sure you want to delete this task? This action cannot be undone.</p>
+                <input type="hidden" id="deleteTaskId">
+                <div class="confirm-actions">
+                    <button class="btn btn-ghost" onclick="closeModal('deleteModal')">Cancel</button>
+                    <button class="btn btn-danger" onclick="confirmDelete()">Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let allTasks = [];
+    let employees = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        checkAuth();
+        loadEmployees();
+        loadTasks();
+
+        // Set avatar initial
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const avatar = document.getElementById('navAvatar');
+        if (avatar && user.name) {
+            avatar.textContent = user.name.charAt(0).toUpperCase();
+        }
+        const nameEl = document.getElementById('navUserName');
+        if (nameEl && user.name) {
+            nameEl.textContent = user.name;
+        }
+    });
+
+    async function loadEmployees() {
+        try {
+            const res = await apiFetch('/api/users/employees');
+            const data = await res.json();
+            if (res.ok) {
+                employees = data.employees || [];
+                const select = document.getElementById('taskAssignee');
+                select.innerHTML = '<option value="">Select Employee...</option>';
+                employees.forEach(emp => {
+                    const opt = document.createElement('option');
+                    opt.value = emp.userId;
+                    opt.textContent = `${emp.name} (${emp.email})`;
+                    select.appendChild(opt);
+                });
+            }
+        } catch (err) {
+            console.error('Failed to load employees:', err);
+        }
+    }
+
+    async function loadTasks() {
+        try {
+            const res = await apiFetch('/api/tasks');
+            const data = await res.json();
+            if (res.ok) {
+                allTasks = data.tasks || [];
+                updateStats();
+                filterTasks();
+            }
+        } catch (err) {
+            showToast('Failed to load tasks', 'error');
+        }
+    }
+
+    function updateStats() {
+        document.getElementById('totalTasks').textContent = allTasks.length;
+        document.getElementById('pendingTasks').textContent = allTasks.filter(t => t.status === 'pending').length;
+        document.getElementById('inProgressTasks').textContent = allTasks.filter(t => t.status === 'in_progress').length;
+        document.getElementById('completedTasks').textContent = allTasks.filter(t => t.status === 'completed').length;
+    }
+
+    function filterTasks() {
+        const statusFilter = document.getElementById('filterStatus').value;
+        const priorityFilter = document.getElementById('filterPriority').value;
+
+        let filtered = [...allTasks];
+        if (statusFilter !== 'all') {
+            filtered = filtered.filter(t => t.status === statusFilter);
+        }
+        if (priorityFilter !== 'all') {
+            filtered = filtered.filter(t => t.priority === priorityFilter);
+        }
+
+        renderTasks(filtered);
+    }
+
+    function renderTasks(tasks) {
+        const container = document.getElementById('tasksContainer');
+
+        if (tasks.length === 0) {
+            container.innerHTML = `
+            <div class="empty-state">
+                <div class="empty-state-icon">&#128203;</div>
+                <h3>No tasks found</h3>
+                <p>Create a new task to get started or adjust your filters.</p>
+            </div>`;
+            return;
+        }
+
+        container.innerHTML = '<div class="tasks-grid">' + tasks.map((task, i) => `
+        <div class="task-card priority-${task.priority} task-card-animated" style="animation-delay: ${i * 0.05}s;">
+            <div class="task-card-header">
+                <div>
+                    <div class="task-title">${escapeHtml(task.title)}</div>
+                </div>
+                <div class="task-actions">
+                    <button class="btn btn-icon btn-ghost btn-sm" onclick="openEditModal('${task.taskId}')" title="Edit">&#9998;</button>
+                    <button class="btn btn-icon btn-ghost btn-sm" onclick="openDeleteModal('${task.taskId}')" title="Delete">&#128465;</button>
+                </div>
+            </div>
+            <div class="task-description">${escapeHtml(task.description || '')}</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                <span class="badge badge-${task.status === 'in_progress' ? 'in-progress' : task.status}">
+                    ${task.status === 'in_progress' ? 'In Progress' : capitalize(task.status)}
+                </span>
+                <span class="badge badge-priority badge-${task.priority}">${capitalize(task.priority)}</span>
+            </div>
+            <div class="task-meta">
+                <div class="task-meta-item">
+                    <span>&#128100;</span>
+                    <span>${escapeHtml(task.assigneeName || 'Unassigned')}</span>
+                </div>
+                ${task.dueDate ? `
+                <div class="task-meta-item">
+                    <span>&#128197;</span>
+                    <span>${task.dueDate}</span>
+                </div>` : ''}
+                <div class="task-meta-item">
+                    <span>&#128337;</span>
+                    <span>${formatDate(task.createdAt)}</span>
+                </div>
+            </div>
+        </div>
+    `).join('') + '</div>';
+    }
+
+    function openCreateModal() {
+        document.getElementById('modalTitle').textContent = 'Create New Task';
+        document.getElementById('taskSubmitBtn').textContent = 'Create Task';
+        document.getElementById('editTaskId').value = '';
+        document.getElementById('taskForm').reset();
+        openModal('taskModal');
+    }
+
+    function openEditModal(taskId) {
+        const task = allTasks.find(t => t.taskId === taskId);
+        if (!task) return;
+
+        document.getElementById('modalTitle').textContent = 'Edit Task';
+        document.getElementById('taskSubmitBtn').textContent = 'Save Changes';
+        document.getElementById('editTaskId').value = taskId;
+        document.getElementById('taskTitle').value = task.title;
+        document.getElementById('taskDescription').value = task.description;
+        document.getElementById('taskAssignee').value = task.assignedTo;
+        document.getElementById('taskPriority').value = task.priority;
+        document.getElementById('taskDueDate').value = task.dueDate || '';
+        openModal('taskModal');
+    }
+
+    async function handleTaskSubmit(e) {
+        e.preventDefault();
+        const taskId = document.getElementById('editTaskId').value;
+        const isEdit = !!taskId;
+
+        const body = {
+            title: document.getElementById('taskTitle').value,
+            description: document.getElementById('taskDescription').value,
+            assignedTo: document.getElementById('taskAssignee').value,
+            priority: document.getElementById('taskPriority').value,
+            dueDate: document.getElementById('taskDueDate').value
+        };
+
+        try {
+            const url = isEdit ? `/api/tasks/${taskId}` : '/api/tasks';
+            const method = isEdit ? 'PUT' : 'POST';
+
+            const res = await apiFetch(url, { method, body: JSON.stringify(body) });
+            const data = await res.json();
+
+            if (res.ok) {
+                showToast(isEdit ? 'Task updated!' : 'Task created!', 'success');
+                closeModal('taskModal');
+                loadTasks();
+            } else {
+                showToast(data.error || 'Operation failed', 'error');
+            }
+        } catch (err) {
+            showToast('Network error', 'error');
+        }
+    }
+
+    function openDeleteModal(taskId) {
+        document.getElementById('deleteTaskId').value = taskId;
+        openModal('deleteModal');
+    }
+
+    async function confirmDelete() {
+        const taskId = document.getElementById('deleteTaskId').value;
+
+        try {
+            const res = await apiFetch(`/api/tasks/${taskId}`, { method: 'DELETE' });
+            if (res.ok) {
+                showToast('Task deleted', 'success');
+                closeModal('deleteModal');
+                loadTasks();
+            } else {
+                const data = await res.json();
+                showToast(data.error || 'Delete failed', 'error');
+            }
+        } catch (err) {
+            showToast('Network error', 'error');
+        }
+    }
+</script>
+{% endblock %}
